@@ -43,6 +43,7 @@ const PUBLIC_QUERIES = new Set<QqCommand['kind']>([
   'current_tournament',
   'loadouts',
   'pro_stardust_list',
+  'pro_stardust_accuracy',
   'pro_stardust_help',
 ])
 
@@ -117,16 +118,17 @@ async function groupCommand(
     }
     return
   }
-  const stardustCard = command.kind === 'pro_stardust_list'
+  const cardName = command.kind === 'pro_stardust_accuracy' ? 'cs2-stardust-accuracy.png'
+    : command.kind === 'pro_stardust_list' ? 'cs2-stardust-picks.png' : null
   const response = await clubRequest(
     env.CLUB,
     groupOpenId,
-    { action: 'command', member: memberOpenId, content },
-    stardustCard ? 'image/png' : undefined,
+    { action: 'command', member: memberOpenId, content, avatar: message.avatar },
+    cardName ? 'image/png' : undefined,
   )
   if (!response.ok) return
-  if (stardustCard && response.headers.get('content-type')?.startsWith('image/png')) {
-    await sendQqGroupPng(config, message, await response.arrayBuffer(), 'cs2-stardust-picks.png')
+  if (cardName && response.headers.get('content-type')?.startsWith('image/png')) {
+    await sendQqGroupPng(config, message, await response.arrayBuffer(), cardName)
     return
   }
   const reply = await response.text()
