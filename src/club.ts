@@ -6,11 +6,16 @@ type ClubAction =
 
 export type ClubService = { fetch(request: Request): Promise<Response> }
 
-export async function clubRequest(service: ClubService, group: string, action: ClubAction) {
+export async function clubRequest(
+  service: ClubService,
+  group: string,
+  action: ClubAction,
+  accept?: 'image/png',
+) {
   const response = await service.fetch(
     new Request('https://nbt.internal/api/qq/club-service', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...(accept ? { accept } : {}) },
       body: JSON.stringify({ group, ...action }),
     }),
   )
