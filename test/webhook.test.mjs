@@ -30,7 +30,7 @@ test('the bot handles signed QQ events using only the club service', async t => 
           })
         if (data.action === 'welcome') return new Response('欢迎加入电竞社')
         assert.equal(data.action, 'command')
-        if (data.content === '/竞猜榜') {
+        if (data.content === '/赛事竞猜榜' || data.content === '/竞猜榜') {
           assert.equal(request.headers.get('accept'), 'image/png')
           assert.equal(data.avatar, 'https://thirdqq.qlogo.cn/qq-avatar')
           assert.equal(data.member, 'member')
@@ -129,7 +129,7 @@ test('the bot handles signed QQ events using only the club service', async t => 
   })
   assert.equal(replies[2].path, '/interactions/ev1')
   assert.equal(replies[3].data.event_id, 'INTERACTION_CREATE:ev1')
-  assert.ok(replies[3].data.markdown.content.includes(encodeURIComponent('/竞猜榜')))
+  assert.ok(replies[3].data.markdown.content.includes(encodeURIComponent('/赛事竞猜榜')))
   await dispatch(groupEvent('/今日赛事', 'm3'))
   assert.equal(replies[4].path, '/v2/groups/club-group/files')
   assert.equal(replies[4].data.srv_send_msg, true)
@@ -148,11 +148,15 @@ test('the bot handles signed QQ events using only the club service', async t => 
   await dispatch(groupEvent('/星尘竞猜', 'm5'))
   assert.equal(replies[7].data.content, '暂时没有开放星尘竞猜的职业赛。')
 
-  const rank = groupEvent('/竞猜榜', 'm6')
+  const rank = groupEvent('/赛事竞猜榜', 'm6')
   rank.d.author.avatar = 'https://thirdqq.qlogo.cn/qq-avatar'
   await dispatch(rank)
   assert.equal(replies[8].path, '/v2/groups/club-group/files')
   assert.equal(replies[8].data.file_name, 'cs2-stardust-accuracy.png')
   assert.equal(replies[8].data.srv_send_msg, true)
-  assert.equal(replies.length, 9)
+  rank.d.content = '/竞猜榜'
+  rank.d.id = 'm7'
+  await dispatch(rank)
+  assert.deepEqual(replies[9], replies[8])
+  assert.equal(replies.length, 10)
 })
