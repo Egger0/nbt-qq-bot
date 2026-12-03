@@ -147,7 +147,9 @@ export function qqWebhookVerification(payload: unknown, secret: string) {
   }
 }
 
-export function qqGroupMessage(payload: unknown): QqGroupMessage | null {
+export function qqGroupMessage(
+  payload: unknown,
+): (QqGroupMessage & { command: QqCommand | null }) | null {
   const source = recordValue(payload)
   if (!source) return null
   const type = eventType(source)
@@ -155,17 +157,7 @@ export function qqGroupMessage(payload: unknown): QqGroupMessage | null {
   const data = eventData(source)
   const author = data ? recordValue(data.author) : null
   if (author?.bot === true) return null
-  const content = data ? stringValue(data.content) : null
-  if (content === null) return null
-  if (type === 'GROUP_MESSAGE_CREATE') {
-    const mentions = Array.isArray(data?.mentions) ? data.mentions.map(recordValue) : []
-    const addressed = mentions.some(mention => mention?.is_you === true)
-    if (
-      !addressed &&
-      (mentions.length || !content.trimStart().startsWith('/') || !qqCommand(content))
-    )
-      return null
-  }
+  const content = stringValue(data?.content) ?? ''
   const messageId = data ? stringValue(data.id) : null
   const eventId =
     stringValue(source.id) ??
@@ -175,8 +167,22 @@ export function qqGroupMessage(payload: unknown): QqGroupMessage | null {
   const groupOpenId = data ? stringValue(data.group_openid) : null
   const memberOpenId = author ? stringValue(author.member_openid) : null
   if (!eventId || !messageId || !groupOpenId || !memberOpenId) return null
+  const mentions = Array.isArray(data?.mentions) ? data.mentions.map(recordValue) : []
+  const addressed =
+    type === 'GROUP_AT_MESSAGE_CREATE' ||
+    mentions.some(mention => mention?.is_you === true) ||
+    (!mentions.length && content.trimStart().startsWith('/'))
+  const command = addressed ? qqCommand(content) : null
   const avatar = stringValue(author?.avatar)
-  return { eventId, messageId, groupOpenId, memberOpenId, content, ...(avatar ? { avatar } : {}) }
+  return {
+    eventId,
+    messageId,
+    groupOpenId,
+    memberOpenId,
+    content,
+    command,
+    ...(avatar ? { avatar } : {}),
+  }
 }
 
 export function qqGroupMemberAdd(payload: unknown): QqGroupMemberAdd | null {
@@ -241,7 +247,7 @@ export function qqGroupButton(payload: unknown) {
 
 export function deferQqWebhookEvent(
   context: QqWebhookExecutionContext,
-  task: Promise<void>,
+  task: Promise<unknown>,
   report: (message: string, error: unknown) => void = console.error,
 ) {
   context.waitUntil(task.catch(error => report('[qq-bot] event handling unavailable', error)))

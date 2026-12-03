@@ -2,6 +2,7 @@ type ClubAction =
   | { action: 'claim' | 'release-welcome'; id: string }
   | { action: 'welcome'; id: string; member: string }
   | { action: 'command'; member: string; content: string; avatar?: string }
+  | { action: 'fill-avatar'; member: string; avatar: string }
   | { action: 'today' }
 
 export type ClubService = { fetch(request: Request): Promise<Response> }

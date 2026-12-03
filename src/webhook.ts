@@ -3,7 +3,6 @@ import { sendKookVoice, type KookVoiceBatchBinding } from './kook-voice.ts'
 import {
   deferQqWebhookEvent,
   qqBotConfig,
-  qqCommand,
   qqGroupButton,
   qqGroupMemberAdd,
   qqGroupMessage,
@@ -185,9 +184,17 @@ export async function qqWebhook(request: Request, env: BotEnvironment, context: 
         deferQqWebhookEvent(context, welcome(config, env, member))
     } else {
       const message = qqGroupMessage(payload)
-      const command = message && qqCommand(message.content)
-      if (message && command)
-        deferQqWebhookEvent(context, groupCommand(config, env, context, message, command))
+      if (message?.command)
+        deferQqWebhookEvent(context, groupCommand(config, env, context, message, message.command))
+      else if (message?.avatar && message.groupOpenId === config.allowedGroupOpenId)
+        deferQqWebhookEvent(
+          context,
+          clubRequest(env.CLUB, message.groupOpenId, {
+            action: 'fill-avatar',
+            member: message.memberOpenId,
+            avatar: message.avatar,
+          }),
+        )
     }
   }
   return new Response(null, { status: 204 })
