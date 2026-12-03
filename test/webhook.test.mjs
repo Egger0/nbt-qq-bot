@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { qqWebhookVerification } from '../src/qq-bot.ts'
+import { qqWebhook } from '../src/webhook.ts'
+
+test('the bot handles signed QQ events using only the club service', async t => {
+  const calls = []
+  const replies = []
+  const tasks = []
+  const receipts = new Set()
+  const config = {
+    QQ_BOT_APP_ID: 'test-app-id',
+    QQ_BOT_APP_SECRET: 'test-app-secret',
+    QQ_BOT_ALLOWED_GROUP_OPEN_ID: 'club-group',
+    CLUB: {
+      async fetch(request) {
+        assert.equal(new URL(request.url).pathname, '/api/qq/club-service')
+        const data = await request.json()
+        calls.push(data)
+        assert.equal(data.group, 'club-group')
+        if (data.action === 'claim') {
+          if (receipts.has(data.id)) return new Response(null, { status: 409 })
+          receipts.add(data.id)
+          return new Response(null, { status: 204 })
+        }
+        if (data.action === 'today')
+          return new Response(new Uint8Array([137, 80, 78, 71]), {
+            headers: { 'content-type': 'image/png' },
+          })
+        if (data.action === 'welcome') return new Response('欢迎加入电竞社')
+        assert.equal(data.action, 'command')
+        return new Response('网站返回的签到状态')
+      },
+    },
+  }
+  const context = { waitUntil: promise => tasks.push(promise) }
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const target = new URL(url)
+    if (target.hostname === 'bots.qq.com')
+      return Response.json({
+        access_token: 'test-access-token',
+        expires_in: 60,
+      })
+    assert.equal(target.hostname, 'api.sgroup.qq.com')
+    replies.push({
+      path: target.pathname,
+      method: init.method,
+      data: JSON.parse(init.body),
+    })
+    return Response.json({})
+  })
+  const dispatch = async (event, { signed = true, app = config.QQ_BOT_APP_ID } = {}) => {
+    const body = JSON.stringify(event)
+    const timestamp = String(Date.now())
+    const { signature } = qqWebhookVerification(
+      { d: { plain_token: body, event_ts: timestamp } },
+      config.QQ_BOT_APP_SECRET,
+    )
+    const result = await qqWebhook(
+      new Request('https://bot.test/api/qq/webhook', {
+        method: 'POST',
+        body,
+        headers: {
+          'x-bot-appid': app,
+          'x-signature-timestamp': timestamp,
+          'x-signature-ed25519': signed ? signature : 'invalid',
+        },
+      }),
+      config,
+      context,
+    )
+    await Promise.all(tasks.splice(0))
+    return result
+  }
+  const groupEvent = (content, id, group = 'club-group') => ({
+    t: 'GROUP_MESSAGE_CREATE',
+    d: {
+      id,
+      group_openid: group,
+      content,
+      author: { member_openid: 'member' },
+    },
+  })
+
+  assert.equal((await dispatch(groupEvent('/签到', 'm1'), { signed: false })).status, 403)
+  assert.equal((await dispatch(groupEvent('/签到', 'm1'), { app: 'other-app' })).status, 403)
+  assert.equal((await dispatch(groupEvent('/签到', 'm1', 'other-group'))).status, 204)
+  assert.equal(calls.length, 0)
+  assert.equal((await dispatch(groupEvent('/签到', 'm1'))).status, 204)
+  assert.equal(replies[0].data.content, '网站返回的签到状态')
+  assert.equal(replies[0].data.msg_id, 'm1')
+  await dispatch(groupEvent('/签到', 'm1'))
+  assert.equal(replies.length, 1)
+
+  await dispatch(groupEvent('/帮助', 'm2'))
+  assert.match(replies[1].data.markdown.content, /蛋酥功能菜单/)
+  assert.deepEqual(
+    replies[1].data.keyboard.content.rows[2].buttons.map(button => button.action.data),
+    ['https://cn.nbtesportsclub.online/register', 'https://kook.vip/aifTYw'],
+  )
+  await dispatch({
+    id: 'INTERACTION_CREATE:ev1',
+    t: 'INTERACTION_CREATE',
+    d: {
+      id: 'ev1',
+      type: 11,
+      chat_type: 1,
+      group_openid: 'club-group',
+      data: { resolved: { button_data: 'help:events' } },
+    },
+  })
+  assert.equal(replies[2].path, '/interactions/ev1')
+  assert.equal(replies[3].data.event_id, 'INTERACTION_CREATE:ev1')
+  await dispatch(groupEvent('/今日赛事', 'm3'))
+  assert.equal(replies[4].path, '/v2/groups/club-group/files')
+  assert.equal(replies[4].data.srv_send_msg, true)
+  await dispatch({
+    id: 'join1',
+    t: 'GROUP_MEMBER_ADD',
+    d: { group_openid: 'club-group', member_openid: 'member' },
+  })
+  assert.equal(replies[5].data.markdown.content, '欢迎加入电竞社')
+})

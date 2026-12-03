@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "nbt-qq-bot",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-08-28",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "global_fetch_strictly_public"
+  ],
+  "minify": true,
+  "upload_source_maps": true,
+  "workers_dev": false,
+  "preview_urls": false,
+  "browser": {
+    "binding": "BROWSER"
+  },
+  "services": [
+    {
+      "binding": "CLUB",
+      "service": "nbt",
+      "entrypoint": "QqClub"
+    }
+  ]
+}

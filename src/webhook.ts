@@ -1,0 +1,186 @@
+import { clubRequest, type ClubService } from './club.ts'
+import { sendKookVoice, type KookVoiceBatchBinding } from './kook-voice.ts'
+import {
+  deferQqWebhookEvent,
+  qqBotConfig,
+  qqCommand,
+  qqGroupButton,
+  qqGroupMemberAdd,
+  qqGroupMessage,
+  qqWebhookVerification,
+  replyToQqGroup,
+  verifyQqWebhookSignature,
+  type QqBotConfig,
+  type QqCommand,
+  type QqGroupMemberAdd,
+  type QqGroupMessage,
+  type QqWebhookExecutionContext,
+} from './qq-bot.ts'
+import {
+  qqBotApiRequest,
+  sendQqGroupMarkdown,
+  sendQqGroupPng,
+  sendQqGroupQuery,
+} from './qq-bot-api.ts'
+import { qqHelpPage, sendQqHelpMenu } from './qq-help-menu.ts'
+import type { ProMatchScreenshotBrowser } from './screenshot-browser.ts'
+
+export interface BotEnvironment {
+  QQ_BOT_APP_ID?: string
+  QQ_BOT_APP_SECRET?: string
+  QQ_BOT_ALLOWED_GROUP_OPEN_ID?: string
+  KOOK_BOT_TOKEN?: string
+  BROWSER?: ProMatchScreenshotBrowser
+  CLUB: ClubService
+}
+
+type BotContext = QqWebhookExecutionContext & {
+  exports?: { KookVoiceBatch?: KookVoiceBatchBinding }
+}
+
+const PUBLIC_QUERIES = new Set<QqCommand['kind']>([
+  'leaderboard',
+  'current_tournament',
+  'loadouts',
+  'pro_stardust_list',
+  'pro_stardust_help',
+])
+
+async function welcome(config: QqBotConfig, env: BotEnvironment, event: QqGroupMemberAdd) {
+  const { groupOpenId, eventId, memberOpenId } = event
+  const reservation = await clubRequest(env.CLUB, groupOpenId, {
+    action: 'welcome',
+    id: eventId,
+    member: memberOpenId,
+  })
+  if (!reservation.ok) return
+  try {
+    await sendQqGroupMarkdown(config, groupOpenId, await reservation.text(), eventId)
+  } catch (error) {
+    await clubRequest(env.CLUB, groupOpenId, {
+      action: 'release-welcome',
+      id: eventId,
+    })
+    throw error
+  }
+}
+
+async function groupCommand(
+  config: QqBotConfig,
+  env: BotEnvironment,
+  context: BotContext,
+  message: QqGroupMessage,
+  command: QqCommand,
+) {
+  if (!config.allowedGroupOpenId) {
+    if (command.kind === 'check_in') {
+      await replyToQqGroup(
+        config,
+        message,
+        `机器人正在完成官方群绑定。请将这串群标识发给平台负责人：${message.groupOpenId}`,
+      )
+    }
+    return
+  }
+
+  const { groupOpenId, messageId, memberOpenId, content } = message
+  if (groupOpenId !== config.allowedGroupOpenId) return
+  const claim = await clubRequest(env.CLUB, groupOpenId, {
+    action: 'claim',
+    id: messageId,
+  })
+  if (!claim.ok) return
+  if (command.kind === 'help') {
+    await sendQqHelpMenu(config, groupOpenId, 'main', {
+      msg_id: messageId,
+      msg_seq: 1,
+    })
+    return
+  }
+  if (command.kind === 'kook_voice') {
+    await sendKookVoice(
+      config,
+      message,
+      env.KOOK_BOT_TOKEN,
+      env.BROWSER,
+      Date.now(),
+      context.exports?.KookVoiceBatch,
+    )
+    return
+  }
+  if (command.kind === 'today_pro_matches') {
+    const card = await clubRequest(env.CLUB, groupOpenId, { action: 'today' })
+    if (card.headers.get('content-type')?.startsWith('image/png')) {
+      await sendQqGroupPng(config, message, await card.arrayBuffer())
+    } else {
+      await sendQqGroupQuery(config, message, await card.text())
+    }
+    return
+  }
+  const response = await clubRequest(env.CLUB, groupOpenId, {
+    action: 'command',
+    member: memberOpenId,
+    content,
+  })
+  if (!response.ok) return
+  const reply = await response.text()
+  if (PUBLIC_QUERIES.has(command.kind)) await sendQqGroupQuery(config, message, reply)
+  else await replyToQqGroup(config, message, reply)
+}
+
+export async function qqWebhook(request: Request, env: BotEnvironment, context: BotContext) {
+  const config = qqBotConfig(env)
+  if (!config) return new Response('QQ bot is not configured', { status: 503 })
+  const body = await request.text()
+  let payload: unknown
+  try {
+    payload = JSON.parse(body)
+  } catch {
+    return new Response('Invalid JSON', { status: 400 })
+  }
+  const verification = qqWebhookVerification(payload, config.appSecret)
+  if (verification) return Response.json(verification)
+  if (
+    request.headers.get('x-bot-appid') !== config.appId ||
+    !verifyQqWebhookSignature(request.headers, body, config.appSecret)
+  ) {
+    return new Response('Forbidden', { status: 403 })
+  }
+  const button = qqGroupButton(payload)
+  if (button) {
+    const page = qqHelpPage(button.buttonData)
+    if (page && button.groupOpenId === config.allowedGroupOpenId) {
+      deferQqWebhookEvent(
+        context,
+        (async () => {
+          const claim = await clubRequest(env.CLUB, button.groupOpenId, {
+            action: 'claim',
+            id: `interaction:${button.interactionId}`,
+          })
+          if (!claim.ok) return
+          await qqBotApiRequest(
+            config,
+            `/interactions/${encodeURIComponent(button.interactionId)}`,
+            'PUT',
+            { code: 0 },
+          )
+          await sendQqHelpMenu(config, button.groupOpenId, page, {
+            event_id: button.eventId,
+          })
+        })(),
+      )
+    }
+  } else {
+    const member = qqGroupMemberAdd(payload)
+    if (member) {
+      if (member.groupOpenId === config.allowedGroupOpenId)
+        deferQqWebhookEvent(context, welcome(config, env, member))
+    } else {
+      const message = qqGroupMessage(payload)
+      const command = message && qqCommand(message.content)
+      if (message && command)
+        deferQqWebhookEvent(context, groupCommand(config, env, context, message, command))
+    }
+  }
+  return new Response(null, { status: 204 })
+}
