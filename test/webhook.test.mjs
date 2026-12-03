@@ -8,6 +8,7 @@ test('the bot handles signed QQ events using only the club service', async t => 
   const replies = []
   const tasks = []
   const receipts = new Set()
+  let stardustImage = true
   const config = {
     QQ_BOT_APP_ID: 'test-app-id',
     QQ_BOT_APP_SECRET: 'test-app-secret',
@@ -29,6 +30,15 @@ test('the bot handles signed QQ events using only the club service', async t => 
           })
         if (data.action === 'welcome') return new Response('欢迎加入电竞社')
         assert.equal(data.action, 'command')
+        if (data.content === '/星尘竞猜') {
+          assert.equal(request.headers.get('accept'), 'image/png')
+          return stardustImage
+            ? new Response(new Uint8Array([137, 80, 78, 71]), {
+                headers: { 'content-type': 'image/png' },
+              })
+            : new Response('暂时没有开放星尘竞猜的职业赛。')
+        }
+        assert.equal(request.headers.get('accept'), null)
         return new Response('网站返回的签到状态')
       },
     },
@@ -120,4 +130,12 @@ test('the bot handles signed QQ events using only the club service', async t => 
     d: { group_openid: 'club-group', member_openid: 'member' },
   })
   assert.equal(replies[5].data.markdown.content, '欢迎加入电竞社')
+
+  await dispatch(groupEvent('/星尘竞猜', 'm4'))
+  assert.equal(replies[6].path, '/v2/groups/club-group/files')
+  assert.equal(replies[6].data.file_name, 'cs2-stardust-picks.png')
+  assert.equal(replies[6].data.file_data, 'iVBORw==')
+  stardustImage = false
+  await dispatch(groupEvent('/星尘竞猜', 'm5'))
+  assert.equal(replies[7].data.content, '暂时没有开放星尘竞猜的职业赛。')
 })

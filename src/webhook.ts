@@ -117,12 +117,18 @@ async function groupCommand(
     }
     return
   }
-  const response = await clubRequest(env.CLUB, groupOpenId, {
-    action: 'command',
-    member: memberOpenId,
-    content,
-  })
+  const stardustCard = command.kind === 'pro_stardust_list'
+  const response = await clubRequest(
+    env.CLUB,
+    groupOpenId,
+    { action: 'command', member: memberOpenId, content },
+    stardustCard ? 'image/png' : undefined,
+  )
   if (!response.ok) return
+  if (stardustCard && response.headers.get('content-type')?.startsWith('image/png')) {
+    await sendQqGroupPng(config, message, await response.arrayBuffer(), 'cs2-stardust-picks.png')
+    return
+  }
   const reply = await response.text()
   if (PUBLIC_QUERIES.has(command.kind)) await sendQqGroupQuery(config, message, reply)
   else await replyToQqGroup(config, message, reply)
