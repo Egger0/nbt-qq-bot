@@ -19,6 +19,7 @@ test('the bot handles signed QQ events using only the club service', async t => 
         const data = await request.json()
         calls.push(data)
         assert.equal(data.group, 'club-group')
+        if (data.action === 'fill-avatar') return new Response(null, { status: 204 })
         if (data.action === 'claim') {
           if (receipts.has(data.id)) return new Response(null, { status: 409 })
           receipts.add(data.id)
@@ -158,5 +159,24 @@ test('the bot handles signed QQ events using only the club service', async t => 
   rank.d.id = 'm7'
   await dispatch(rank)
   assert.deepEqual(replies[9], replies[8])
+  assert.equal(replies.length, 10)
+
+  const before = calls.length
+  const ordinary = groupEvent('普通群消息', 'chat-1')
+  ordinary.d.author.avatar = 'https://thirdqq.qlogo.cn/qq-avatar'
+  assert.equal((await dispatch(ordinary, { signed: false })).status, 403)
+  await dispatch(groupEvent('没有头像的消息', 'chat-2'))
+  await dispatch({ ...ordinary, d: { ...ordinary.d, group_openid: 'other-group' } })
+  await dispatch({ ...ordinary, d: { ...ordinary.d, author: { ...ordinary.d.author, bot: true } } })
+  assert.equal(calls.length, before)
+  assert.equal((await dispatch(ordinary)).status, 204)
+  assert.deepEqual(calls.slice(before), [
+    {
+      group: 'club-group',
+      action: 'fill-avatar',
+      member: 'member',
+      avatar: 'https://thirdqq.qlogo.cn/qq-avatar',
+    },
+  ])
   assert.equal(replies.length, 10)
 })
