@@ -8,6 +8,8 @@ test('the bot handles signed QQ events using only the club service', async t => 
   const replies = []
   const tasks = []
   const receipts = new Set()
+  const bindingHint = '请先发送“/绑定 你的用户名”。'
+  let rejectPredictionReply = false
   let stardustImage = true
   const config = {
     QQ_BOT_APP_ID: 'test-app-id',
@@ -47,6 +49,7 @@ test('the bot handles signed QQ events using only the club service', async t => 
               })
             : new Response('暂时没有开放星尘竞猜的职业赛。')
         }
+        if (data.content.includes('/星尘竞猜 2400781 B 50')) return new Response(bindingHint)
         assert.equal(request.headers.get('accept'), null)
         return new Response('网站返回的签到状态')
       },
@@ -61,11 +64,14 @@ test('the bot handles signed QQ events using only the club service', async t => 
         expires_in: 60,
       })
     assert.equal(target.hostname, 'api.sgroup.qq.com')
+    const data = JSON.parse(init.body)
     replies.push({
       path: target.pathname,
       method: init.method,
-      data: JSON.parse(init.body),
+      data,
     })
+    if (rejectPredictionReply && data.msg_id && data.content === bindingHint)
+      return Response.json({ err_code: 40034024 }, { status: 400 })
     return Response.json({})
   })
   const dispatch = async (event, { signed = true, app = config.QQ_BOT_APP_ID } = {}) => {
@@ -179,4 +185,28 @@ test('the bot handles signed QQ events using only the club service', async t => 
     },
   ])
   assert.equal(replies.length, 10)
+
+  const unboundPick = groupEvent('<@bot> /星尘竞猜 2400781 B 50', 'unbound-1')
+  unboundPick.d.mentions = [{ is_you: true }]
+  await dispatch(unboundPick)
+  assert.deepEqual(replies.at(-1).data, {
+    content: bindingHint,
+    msg_type: 0,
+    msg_id: 'unbound-1',
+    msg_seq: 1,
+  })
+  rejectPredictionReply = true
+  const beforeFallback = replies.length
+  unboundPick.d.id = 'unbound-2'
+  await dispatch(unboundPick)
+  await dispatch(unboundPick)
+  assert.deepEqual(replies.slice(beforeFallback).map(reply => reply.data), [
+    { content: bindingHint, msg_type: 0, msg_id: 'unbound-2', msg_seq: 1 },
+    { content: bindingHint, msg_type: 0 },
+  ])
+  assert.equal(
+    calls.filter(call => call.action === 'command' && call.content === unboundPick.d.content)
+      .length,
+    2,
+  )
 })
