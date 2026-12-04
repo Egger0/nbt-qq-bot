@@ -16,8 +16,10 @@ import {
   type QqWebhookExecutionContext,
 } from './qq-bot.ts'
 import {
+  QqBotApiError,
   qqBotApiRequest,
   sendQqGroupMarkdown,
+  sendQqGroupMessage,
   sendQqGroupPng,
   sendQqGroupQuery,
 } from './qq-bot-api.ts'
@@ -131,8 +133,23 @@ async function groupCommand(
     return
   }
   const reply = await response.text()
-  if (PUBLIC_QUERIES.has(command.kind)) await sendQqGroupQuery(config, message, reply)
-  else await replyToQqGroup(config, message, reply)
+  if (PUBLIC_QUERIES.has(command.kind)) {
+    await sendQqGroupQuery(config, message, reply)
+    return
+  }
+  try {
+    await replyToQqGroup(config, message, reply)
+  } catch (error) {
+    if (
+      command.kind !== 'pro_stardust_pick' ||
+      !(error instanceof QqBotApiError) ||
+      ![40034005, 40034024, 40034128].includes(error.code ?? 0)
+    )
+      throw error
+    console.info('[qq-bot] prediction reply rejected; using a group message', { code: error.code })
+    const sent = await sendQqGroupMessage(config, groupOpenId, reply)
+    await sent.body?.cancel()
+  }
 }
 
 export async function qqWebhook(request: Request, env: BotEnvironment, context: BotContext) {
