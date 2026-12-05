@@ -3,6 +3,11 @@ export interface QqBotApiConfig {
   appSecret: string
 }
 
+export interface QqGroupMessageReceipt {
+  messageId: string | null
+  timestamp: string | null
+}
+
 interface QqAccessToken {
   value: string
   expiresAt: number
@@ -89,6 +94,22 @@ export async function qqBotApiRequest(
   return response
 }
 
+export async function readQqMessageReceipt(response: Response): Promise<QqGroupMessageReceipt> {
+  const payload = (await response.json().catch(() => null)) as {
+    id?: unknown
+    timestamp?: unknown
+  } | null
+  const messageId =
+    typeof payload?.id === 'string' && payload.id.trim() ? payload.id.trim() : null
+  const timestamp =
+    typeof payload?.timestamp === 'string' && payload.timestamp.trim()
+      ? payload.timestamp.trim()
+      : typeof payload?.timestamp === 'number' && Number.isFinite(payload.timestamp)
+        ? String(payload.timestamp)
+        : null
+  return { messageId, timestamp }
+}
+
 export function sendQqGroupMessage(
   config: QqBotApiConfig,
   groupOpenId: string,
@@ -100,6 +121,15 @@ export function sendQqGroupMessage(
     msg_type: 0,
     ...(eventId ? { event_id: eventId } : {}),
   })
+}
+
+export async function sendQqGroupMessageWithReceipt(
+  config: QqBotApiConfig,
+  groupOpenId: string,
+  content: string,
+  eventId?: string,
+): Promise<QqGroupMessageReceipt> {
+  return readQqMessageReceipt(await sendQqGroupMessage(config, groupOpenId, content, eventId))
 }
 
 function directSendDenied(error: unknown): error is QqBotApiError {
