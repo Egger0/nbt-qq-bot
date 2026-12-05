@@ -1,7 +1,11 @@
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import { KOOK_VOICE_BATCH_SIZE, readKookRosters, type KookVoiceBatchBinding } from './kook-voice.ts'
 import { qqBotConfig } from './qq-bot.ts'
-import { QqBotApiError, sendQqGroupMessage } from './qq-bot-api.ts'
+import {
+  QqBotApiError,
+  sendQqGroupMessageWithReceipt,
+  type QqGroupMessageReceipt,
+} from './qq-bot-api.ts'
 import { syncQqGroupCommandPanel } from './qq-command-panel.ts'
 import { qqWebhook, type BotEnvironment } from './webhook.ts'
 
@@ -28,12 +32,17 @@ export class QqDelivery extends WorkerEntrypoint<BotEnvironment> {
     return worker.fetch(request, this.env, this.ctx)
   }
 
-  async sendGroupMessage(group: string, content: string) {
+  async sendGroupMessage(group: string, content: string): Promise<QqGroupMessageReceipt> {
     const config = qqBotConfig(this.env)
     if (!config || group !== config.allowedGroupOpenId)
       throw new Error('QQ delivery group not configured')
-    const response = await sendQqGroupMessage(config, group, content)
-    await response.body?.cancel()
+    const receipt = await sendQqGroupMessageWithReceipt(config, group, content)
+    console.info('[qq-bot] group message api accepted', {
+      group,
+      messageId: receipt.messageId,
+      timestamp: receipt.timestamp,
+    })
+    return receipt
   }
 
   async syncCommandPanel() {
