@@ -209,4 +209,18 @@ test('the bot handles signed QQ events using only the club service', async t => 
       .length,
     2,
   )
+
+  await dispatch(groupEvent('/随机签到', 'lucky-1'))
+  assert.deepEqual(calls.at(-1), {
+    group: 'club-group',
+    action: 'command',
+    member: 'member',
+    content: '/随机签到',
+  })
+  assert.deepEqual(replies.at(-1).data, {
+    content: '网站返回的签到状态',
+    msg_type: 0,
+    msg_id: 'lucky-1',
+    msg_seq: 1,
+  })
 })
