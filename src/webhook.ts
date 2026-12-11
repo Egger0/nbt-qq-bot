@@ -93,7 +93,7 @@ async function groupCommand(
     return
   }
 
-  const { groupOpenId, messageId, memberOpenId, content } = message
+  const { groupOpenId, messageId, memberOpenId } = message
   if (groupOpenId !== config.allowedGroupOpenId) return
   const claim = await clubRequest(env.CLUB, groupOpenId, {
     action: 'claim',
@@ -136,7 +136,7 @@ async function groupCommand(
   const response = await clubRequest(
     env.CLUB,
     groupOpenId,
-    { action: 'command', member: memberOpenId, command, content, avatar: message.avatar },
+    { action: 'command', member: memberOpenId, command, avatar: message.avatar },
     cardName ? 'image/png' : undefined,
   )
   if (!response.ok) return
