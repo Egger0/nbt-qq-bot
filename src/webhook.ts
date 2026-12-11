@@ -51,14 +51,21 @@ const PUBLIC_QUERIES = new Set<QqCommand['kind']>([
 
 async function welcome(config: QqBotConfig, env: BotEnvironment, event: QqGroupMemberAdd) {
   const { groupOpenId, eventId, memberOpenId } = event
+  if (!/^[a-zA-Z0-9_-]+$/.test(memberOpenId)) return
   const reservation = await clubRequest(env.CLUB, groupOpenId, {
     action: 'welcome',
     id: eventId,
     member: memberOpenId,
   })
   if (!reservation.ok) return
+  await reservation.body?.cancel()
   try {
-    await sendQqGroupMarkdown(config, groupOpenId, await reservation.text(), eventId)
+    await sendQqGroupMarkdown(
+      config,
+      groupOpenId,
+      `<qqbot-at-user id="${memberOpenId}" /> 欢迎加入宁理电竞社！请前往群公告或机器人菜单打开官网注册成员。`,
+      eventId,
+    )
   } catch (error) {
     await clubRequest(env.CLUB, groupOpenId, {
       action: 'release-welcome',
@@ -129,7 +136,7 @@ async function groupCommand(
   const response = await clubRequest(
     env.CLUB,
     groupOpenId,
-    { action: 'command', member: memberOpenId, content, avatar: message.avatar },
+    { action: 'command', member: memberOpenId, command, content, avatar: message.avatar },
     cardName ? 'image/png' : undefined,
   )
   if (!response.ok) return

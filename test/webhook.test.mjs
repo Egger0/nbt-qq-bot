@@ -32,9 +32,9 @@ test('the bot handles signed QQ events using only the club service', async t => 
           return new Response(new Uint8Array([137, 80, 78, 71]), {
             headers: { 'content-type': 'image/png' },
           })
-        if (data.action === 'welcome') return new Response('欢迎加入电竞社')
+        if (data.action === 'welcome') return new Response(null, { status: 204 })
         assert.equal(data.action, 'command')
-        if (data.content === '/赛事竞猜榜' || data.content === '/竞猜榜') {
+        if (data.command.kind === 'pro_stardust_accuracy') {
           assert.equal(request.headers.get('accept'), 'image/png')
           assert.equal(data.avatar, 'https://thirdqq.qlogo.cn/qq-avatar')
           assert.equal(data.member, 'member')
@@ -42,7 +42,7 @@ test('the bot handles signed QQ events using only the club service', async t => 
             headers: { 'content-type': 'image/png' },
           })
         }
-        if (data.content === '/星尘竞猜') {
+        if (data.command.kind === 'pro_stardust_list') {
           assert.equal(request.headers.get('accept'), 'image/png')
           return stardustImage
             ? new Response(new Uint8Array([137, 80, 78, 71]), {
@@ -50,8 +50,17 @@ test('the bot handles signed QQ events using only the club service', async t => 
               })
             : new Response('暂时没有开放星尘竞猜的职业赛。')
         }
-        if (data.content.includes('/星尘竞猜 2400781 B 50')) return new Response(bindingHint)
+        if (data.command.kind === 'pro_stardust_pick') {
+          assert.deepEqual(data.command, {
+            kind: 'pro_stardust_pick',
+            matchId: 2400781,
+            winnerSide: 'B',
+            stake: 50,
+          })
+          return new Response(bindingHint)
+        }
         assert.equal(request.headers.get('accept'), null)
+        if (data.command.kind === 'stardust') return new Response('今日发言奖励：5 / 100 星尘')
         return new Response('网站返回的签到状态')
       },
     },
@@ -146,7 +155,10 @@ test('the bot handles signed QQ events using only the club service', async t => 
     t: 'GROUP_MEMBER_ADD',
     d: { group_openid: 'club-group', member_openid: 'member' },
   })
-  assert.equal(replies[5].data.markdown.content, '欢迎加入电竞社')
+  assert.match(
+    replies[5].data.markdown.content,
+    /<qqbot-at-user id="member" \/> 欢迎加入宁理电竞社/,
+  )
 
   await dispatch(groupEvent('/星尘竞猜', 'm4'))
   assert.equal(replies[6].path, '/v2/groups/club-group/files')
@@ -234,7 +246,7 @@ test('the bot handles signed QQ events using only the club service', async t => 
     ],
   )
   assert.equal(
-    calls.filter(call => call.action === 'command' && call.content === unboundPick.d.content)
+    calls.filter(call => call.action === 'command' && call.command.kind === 'pro_stardust_pick')
       .length,
     2,
   )
@@ -244,6 +256,7 @@ test('the bot handles signed QQ events using only the club service', async t => 
     group: 'club-group',
     action: 'command',
     member: 'member',
+    command: { kind: 'lucky_check_in' },
     content: '/随机签到',
   })
   assert.deepEqual(replies.at(-1).data, {
@@ -252,4 +265,7 @@ test('the bot handles signed QQ events using only the club service', async t => 
     msg_id: 'lucky-1',
     msg_seq: 1,
   })
+  await dispatch(groupEvent('/星尘', 'wallet-1'))
+  assert.deepEqual(calls.at(-1).command, { kind: 'stardust' })
+  assert.equal(replies.at(-1).data.content, '今日发言奖励：5 / 100 星尘')
 })

@@ -1,7 +1,9 @@
+import type { QqCommand } from './qq-bot.ts'
+
 type ClubAction =
   | { action: 'claim' | 'release-welcome'; id: string }
   | { action: 'welcome'; id: string; member: string }
-  | { action: 'command'; member: string; content: string; avatar?: string }
+  | { action: 'command'; member: string; command: QqCommand; content: string; avatar?: string }
   | { action: 'fill-avatar'; member: string; avatar: string }
   | {
       action: 'chat-reward'

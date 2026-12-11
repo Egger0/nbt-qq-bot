@@ -18,7 +18,7 @@ export function qqProStardustCommand(command: string): QqProStardustCommand | nu
       kind: 'pro_stardust_pick',
       matchId: Number(pick[1]),
       winnerSide: pick[2]?.toUpperCase() === 'A' ? 'A' : 'B',
-      stake: Number(pick[3]),
+      stake: Math.min(Number(pick[3]), Number.MAX_SAFE_INTEGER),
     }
   if (command.startsWith('星尘竞猜 ')) return { kind: 'pro_stardust_help' }
   return null
