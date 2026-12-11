@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { qqWebhookVerification } from '../src/qq-bot.ts'
+import { qqCommand, qqWebhookVerification } from '../src/qq-bot.ts'
 import { qqWebhook } from '../src/webhook.ts'
 
 test('the bot handles signed QQ events using only the club service', async t => {
@@ -34,6 +34,7 @@ test('the bot handles signed QQ events using only the club service', async t => 
           })
         if (data.action === 'welcome') return new Response(null, { status: 204 })
         assert.equal(data.action, 'command')
+        assert.equal(data.content, undefined)
         if (data.command.kind === 'pro_stardust_accuracy') {
           assert.equal(request.headers.get('accept'), 'image/png')
           assert.equal(data.avatar, 'https://thirdqq.qlogo.cn/qq-avatar')
@@ -257,7 +258,6 @@ test('the bot handles signed QQ events using only the club service', async t => 
     action: 'command',
     member: 'member',
     command: { kind: 'lucky_check_in' },
-    content: '/随机签到',
   })
   assert.deepEqual(replies.at(-1).data, {
     content: '网站返回的签到状态',
@@ -268,4 +268,18 @@ test('the bot handles signed QQ events using only the club service', async t => 
   await dispatch(groupEvent('/星尘', 'wallet-1'))
   assert.deepEqual(calls.at(-1).command, { kind: 'stardust' })
   assert.equal(replies.at(-1).data.content, '今日发言奖励：5 / 100 星尘')
+})
+
+test('QQ command parsing stays in the bot', () => {
+  for (const content of ['/竞猜', '<@bot> /猜比分 #10 2：1', '/猜比分 10 2-1', '/榜单']) {
+    assert.equal(qqCommand(content), null)
+  }
+  assert.deepEqual(qqCommand('<@bot> /星尘竞猜 #240 a 50'), {
+    kind: 'pro_stardust_pick',
+    matchId: 240,
+    winnerSide: 'A',
+    stake: 50,
+  })
+  assert.equal(qqCommand(`/星尘竞猜 240 A ${'9'.repeat(350)}`).stake, Number.MAX_SAFE_INTEGER)
+  assert.deepEqual(qqCommand('/星尘竞猜 240 2:1 10'), { kind: 'pro_stardust_help' })
 })
