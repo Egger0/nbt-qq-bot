@@ -3,6 +3,14 @@ type ClubAction =
   | { action: 'welcome'; id: string; member: string }
   | { action: 'command'; member: string; content: string; avatar?: string }
   | { action: 'fill-avatar'; member: string; avatar: string }
+  | {
+      action: 'chat-reward'
+      id: string
+      member: string
+      contentHash: string
+      sentAt?: number
+      avatar?: string
+    }
   | { action: 'today' }
 
 export type ClubService = { fetch(request: Request): Promise<Response> }

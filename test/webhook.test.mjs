@@ -21,7 +21,8 @@ test('the bot handles signed QQ events using only the club service', async t => 
         const data = await request.json()
         calls.push(data)
         assert.equal(data.group, 'club-group')
-        if (data.action === 'fill-avatar') return new Response(null, { status: 204 })
+        if (data.action === 'fill-avatar' || data.action === 'chat-reward')
+          return new Response(null, { status: 204 })
         if (data.action === 'claim') {
           if (receipts.has(data.id)) return new Response(null, { status: 409 })
           receipts.add(data.id)
@@ -171,7 +172,6 @@ test('the bot handles signed QQ events using only the club service', async t => 
   const ordinary = groupEvent('普通群消息', 'chat-1')
   ordinary.d.author.avatar = 'https://thirdqq.qlogo.cn/qq-avatar'
   assert.equal((await dispatch(ordinary, { signed: false })).status, 403)
-  await dispatch(groupEvent('没有头像的消息', 'chat-2'))
   await dispatch({ ...ordinary, d: { ...ordinary.d, group_openid: 'other-group' } })
   await dispatch({ ...ordinary, d: { ...ordinary.d, author: { ...ordinary.d.author, bot: true } } })
   assert.equal(calls.length, before)
@@ -184,6 +184,32 @@ test('the bot handles signed QQ events using only the club service', async t => 
       avatar: 'https://thirdqq.qlogo.cn/qq-avatar',
     },
   ])
+  await dispatch(groupEvent('今天看比赛！', 'chat-2'))
+  await dispatch(groupEvent('今天看比👨‍👩‍👧‍👦', 'chat-3'))
+  await dispatch(groupEvent('<@robot> ／未知机器人指令', 'chat-4'))
+  await dispatch(groupEvent('改枪码 武器名字', 'chat-5'))
+  assert.equal(calls.length, before + 1)
+
+  const withEmoji = groupEvent('今天看比赛😂', 'chat-6')
+  withEmoji.d.timestamp = '2026-12-10T00:00:00+08:00'
+  await dispatch(withEmoji)
+  await dispatch(groupEvent('今天 看比赛，😂！', 'chat-7'))
+  const face = '<faceType=1,faceId="307",ext="">'
+  await dispatch(groupEvent(`今天看比${face}`, 'chat-8'))
+  await dispatch(groupEvent(`今天看比赛${face}`, 'chat-9'))
+  const rewarded = calls.slice(before + 1)
+  assert.deepEqual(
+    rewarded.map(call => call.id),
+    ['chat-6', 'chat-7', 'chat-9'],
+  )
+  assert.equal(rewarded[0].sentAt, Date.parse(withEmoji.d.timestamp))
+  assert.equal(rewarded[0].contentHash, rewarded[1].contentHash)
+  assert.notEqual(rewarded[0].contentHash, rewarded[2].contentHash)
+  for (const call of rewarded) {
+    assert.equal(call.action, 'chat-reward')
+    assert.match(call.contentHash, /^[a-f0-9]{64}$/)
+    assert.equal(call.content, undefined)
+  }
   assert.equal(replies.length, 10)
 
   const unboundPick = groupEvent('<@bot> /星尘竞猜 2400781 B 50', 'unbound-1')
@@ -200,10 +226,13 @@ test('the bot handles signed QQ events using only the club service', async t => 
   unboundPick.d.id = 'unbound-2'
   await dispatch(unboundPick)
   await dispatch(unboundPick)
-  assert.deepEqual(replies.slice(beforeFallback).map(reply => reply.data), [
-    { content: bindingHint, msg_type: 0, msg_id: 'unbound-2', msg_seq: 1 },
-    { content: bindingHint, msg_type: 0 },
-  ])
+  assert.deepEqual(
+    replies.slice(beforeFallback).map(reply => reply.data),
+    [
+      { content: bindingHint, msg_type: 0, msg_id: 'unbound-2', msg_seq: 1 },
+      { content: bindingHint, msg_type: 0 },
+    ],
+  )
   assert.equal(
     calls.filter(call => call.action === 'command' && call.content === unboundPick.d.content)
       .length,

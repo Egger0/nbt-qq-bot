@@ -1,3 +1,4 @@
+import { chatActivityHash } from './chat-activity.ts'
 import { clubRequest, type ClubService } from './club.ts'
 import { sendKookVoice, type KookVoiceBatchBinding } from './kook-voice.ts'
 import {
@@ -119,8 +120,12 @@ async function groupCommand(
     }
     return
   }
-  const cardName = command.kind === 'pro_stardust_accuracy' ? 'cs2-stardust-accuracy.png'
-    : command.kind === 'pro_stardust_list' ? 'cs2-stardust-picks.png' : null
+  const cardName =
+    command.kind === 'pro_stardust_accuracy'
+      ? 'cs2-stardust-accuracy.png'
+      : command.kind === 'pro_stardust_list'
+        ? 'cs2-stardust-picks.png'
+        : null
   const response = await clubRequest(
     env.CLUB,
     groupOpenId,
@@ -203,15 +208,31 @@ export async function qqWebhook(request: Request, env: BotEnvironment, context: 
       const message = qqGroupMessage(payload)
       if (message?.command)
         deferQqWebhookEvent(context, groupCommand(config, env, context, message, message.command))
-      else if (message?.avatar && message.groupOpenId === config.allowedGroupOpenId)
-        deferQqWebhookEvent(
-          context,
-          clubRequest(env.CLUB, message.groupOpenId, {
-            action: 'fill-avatar',
-            member: message.memberOpenId,
-            avatar: message.avatar,
-          }),
-        )
+      else if (message && message.groupOpenId === config.allowedGroupOpenId) {
+        const { content, groupOpenId, messageId, memberOpenId: member, avatar, sentAt } = message
+        const contentHash = chatActivityHash(content, config.appSecret)
+        if (contentHash)
+          deferQqWebhookEvent(
+            context,
+            clubRequest(env.CLUB, groupOpenId, {
+              action: 'chat-reward',
+              id: messageId,
+              member,
+              contentHash,
+              sentAt,
+              avatar,
+            }),
+          )
+        else if (avatar)
+          deferQqWebhookEvent(
+            context,
+            clubRequest(env.CLUB, groupOpenId, {
+              action: 'fill-avatar',
+              member,
+              avatar,
+            }),
+          )
+      }
     }
   }
   return new Response(null, { status: 204 })

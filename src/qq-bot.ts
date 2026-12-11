@@ -13,6 +13,7 @@ export interface QqGroupMessage {
   memberOpenId: string
   content: string
   avatar?: string
+  sentAt?: number
 }
 
 export interface QqGroupMemberAdd {
@@ -175,6 +176,8 @@ export function qqGroupMessage(
     (!mentions.length && content.trimStart().startsWith('/'))
   const command = addressed ? qqCommand(content) : null
   const avatar = stringValue(author?.avatar)
+  const timestamp = timestampValue(data?.timestamp) ?? ''
+  const sentAt = /^\d{10}$/.test(timestamp) ? Number(timestamp) * 1000 : Date.parse(timestamp)
   return {
     eventId,
     messageId,
@@ -183,6 +186,7 @@ export function qqGroupMessage(
     content,
     command,
     ...(avatar ? { avatar } : {}),
+    ...(Number.isFinite(sentAt) ? { sentAt } : {}),
   }
 }
 
