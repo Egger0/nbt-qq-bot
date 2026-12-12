@@ -19,6 +19,6 @@ export function chatActivityHash(content: string, secret: string) {
             /[\p{Letter}\p{Number}\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(segment),
         ),
   )
-  if (units.length <= 5) return null
+  if (units.length < 2) return null
   return createHmac('sha256', secret).update(JSON.stringify(units)).digest('hex')
 }
