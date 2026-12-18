@@ -1,9 +1,13 @@
 import type { QqCommand } from './qq-bot.ts'
 
+type ClubCommand =
+  | Exclude<QqCommand, { kind: 'stardust_spin' }>
+  | { kind: 'stardust_spin'; messageId: string }
+
 type ClubAction =
   | { action: 'claim' | 'release-welcome'; id: string }
   | { action: 'welcome'; id: string; member: string }
-  | { action: 'command'; member: string; command: QqCommand; avatar?: string }
+  | { action: 'command'; member: string; command: ClubCommand; avatar?: string }
   | { action: 'fill-avatar'; member: string; avatar: string }
   | {
       action: 'chat-reward'

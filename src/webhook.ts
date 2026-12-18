@@ -136,7 +136,12 @@ async function groupCommand(
   const response = await clubRequest(
     env.CLUB,
     groupOpenId,
-    { action: 'command', member: memberOpenId, command, avatar: message.avatar },
+    {
+      action: 'command',
+      member: memberOpenId,
+      command: command.kind === 'stardust_spin' ? { ...command, messageId } : command,
+      avatar: message.avatar,
+    },
     cardName ? 'image/png' : undefined,
   )
   if (!response.ok) return
@@ -153,12 +158,14 @@ async function groupCommand(
     await replyToQqGroup(config, message, reply)
   } catch (error) {
     if (
-      command.kind !== 'pro_stardust_pick' ||
+      (command.kind !== 'pro_stardust_pick' &&
+        command.kind !== 'stardust_spin' &&
+        command.kind !== 'stardust_spin_odds') ||
       !(error instanceof QqBotApiError) ||
       ![40034005, 40034024, 40034128].includes(error.code ?? 0)
     )
       throw error
-    console.info('[qq-bot] prediction reply rejected; using a group message', { code: error.code })
+    console.info('[qq-bot] stardust reply rejected; using a group message', { code: error.code })
     const sent = await sendQqGroupMessage(config, groupOpenId, reply)
     await sent.body?.cancel()
   }
