@@ -74,7 +74,16 @@ test('synchronizes the QQ command panel and verifies the group and commands', as
     assert.equal(panelDetail.panel.remark, 'nbt-qq-group-commands')
     const names = panelDetail.panel.items.map(item => item.name)
     assert.ok(names.length <= 20)
-    for (const name of ['/签到', '/随机签到', '/今日赛事', '/kook', '/星尘竞猜', '/改枪码 武器']) {
+    for (const name of [
+      '/签到',
+      '/随机签到',
+      '/今日赛事',
+      '/kook',
+      '/星尘竞猜',
+      '/老虎机',
+      '/老虎机概率',
+      '/改枪码 武器',
+    ]) {
       assert.ok(names.includes(name))
     }
     for (const name of [

@@ -61,6 +61,11 @@ test('the bot handles signed QQ events using only the club service', async t => 
           return new Response(bindingHint)
         }
         assert.equal(request.headers.get('accept'), null)
+        if (data.command.kind === 'stardust_spin')
+          return new Response(
+            '🎰 星尘老虎机\n8 ｜ 8 ｜ 8\n消耗 10，获得 175 星尘\n净变化 +165，余额 453 星尘',
+          )
+        if (data.command.kind === 'stardust_spin_odds') return new Response('888 ｜ 1% ｜ 175 星尘')
         if (data.command.kind === 'stardust') return new Response('今日发言奖励：5 / 100 星尘')
         return new Response('网站返回的签到状态')
       },
@@ -268,6 +273,21 @@ test('the bot handles signed QQ events using only the club service', async t => 
   await dispatch(groupEvent('/星尘', 'wallet-1'))
   assert.deepEqual(calls.at(-1).command, { kind: 'stardust' })
   assert.equal(replies.at(-1).data.content, '今日发言奖励：5 / 100 星尘')
+  await dispatch(groupEvent('/老虎机概率公示', 'odds-1'))
+  assert.deepEqual(calls.at(-1).command, { kind: 'stardust_spin_odds' })
+  assert.equal(replies.at(-1).data.content, '888 ｜ 1% ｜ 175 星尘')
+  assert.deepEqual(qqCommand('/老虎机概率'), { kind: 'stardust_spin_odds' })
+  const spin = groupEvent('/老虎机', 'spin-1')
+  await dispatch(spin)
+  assert.deepEqual(calls.at(-1).command, { kind: 'stardust_spin', messageId: 'spin-1' })
+  assert.equal(replies.at(-1).data.msg_id, 'spin-1')
+  assert.match(replies.at(-1).data.content, /8 ｜ 8 ｜ 8.*获得 175 星尘/s)
+  const count = replies.length
+  await dispatch(spin)
+  assert.equal(replies.length, count)
+  assert.equal(calls.filter(call => call.command?.kind === 'stardust_spin').length, 1)
+  for (const text of ['老虎机', '/老虎机 2', '/老虎机概率公示 1'])
+    assert.equal(qqCommand(text), null)
 })
 
 test('QQ command parsing stays in the bot', () => {

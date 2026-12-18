@@ -35,6 +35,8 @@ export type QqCommand =
   | { kind: 'help' }
   | { kind: 'kook_voice' }
   | { kind: 'stardust' }
+  | { kind: 'stardust_spin' }
+  | { kind: 'stardust_spin_odds' }
   | QqProStardustCommand
   | { kind: 'loadouts'; query: string }
   | { kind: 'bind'; username: string }
@@ -225,6 +227,9 @@ export function qqCommand(content: string): QqCommand | null {
   if (command === '今日赛事') return { kind: 'today_pro_matches' }
   if (command === '帮助') return { kind: 'help' }
   if (command.toLowerCase() === 'kook') return { kind: 'kook_voice' }
+  if (normalized === '/老虎机概率公示' || normalized === '/老虎机概率')
+    return { kind: 'stardust_spin_odds' }
+  if (normalized === '/老虎机') return { kind: 'stardust_spin' }
   if (command === '星尘') return { kind: 'stardust' }
   const proStardust = qqProStardustCommand(command)
   if (proStardust) return proStardust

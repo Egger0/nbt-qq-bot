@@ -12,6 +12,8 @@ const COMMAND_PANEL = {
     { type: 'command', name: '/今日赛事', desc: '查看今日职业赛程图' },
     { type: 'command', name: '/kook', desc: '查看电竞社 KOOK 语音频道人数' },
     { type: 'command', name: '/星尘', desc: '查看今日签到和星尘余额' },
+    { type: 'command', name: '/老虎机', desc: '消耗 10 星尘转一次' },
+    { type: 'command', name: '/老虎机概率', desc: '查看老虎机奖励和概率' },
     { type: 'command', name: '/星尘竞猜', desc: '参与职业赛胜负竞猜' },
     { type: 'command', name: '/赛事竞猜榜', desc: '查看职业赛竞猜准确率' },
     { type: 'command', name: '/改枪码 武器', desc: '查看三角洲热门改枪码' },
