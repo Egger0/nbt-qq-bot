@@ -265,6 +265,20 @@ test('the bot handles signed QQ events using only the club service', async t => 
     msg_id: 'lucky-1',
     msg_seq: 1,
   })
+  const checkinHelp = replies.length
+  await dispatch({
+    id: 'INTERACTION_CREATE:ev2',
+    t: 'INTERACTION_CREATE',
+    d: {
+      id: 'ev2',
+      type: 11,
+      chat_type: 1,
+      group_openid: 'club-group',
+      data: { resolved: { button_data: 'help:checkin' } },
+    },
+  })
+  assert.equal(replies[checkinHelp].path, '/interactions/ev2')
+  assert.match(replies[checkinHelp + 1].data.markdown.content, /777 超级大奖/)
   await dispatch(groupEvent('/星尘', 'wallet-1'))
   assert.deepEqual(calls.at(-1).command, { kind: 'stardust' })
   assert.equal(replies.at(-1).data.content, '今日发言奖励：5 / 100 星尘')
