@@ -8,6 +8,8 @@ test('the bot handles signed QQ events using only the club service', async t => 
   const replies = []
   const tasks = []
   const receipts = new Set()
+  const panelChecks = []
+  const panelRequests = []
   const bindingHint = '请先发送“/绑定 你的用户名”。'
   let rejectPredictionReply = false
   let stardustImage = true
@@ -15,6 +17,10 @@ test('the bot handles signed QQ events using only the club service', async t => 
     QQ_BOT_APP_ID: 'test-app-id',
     QQ_BOT_APP_SECRET: 'test-app-secret',
     QQ_BOT_ALLOWED_GROUP_OPEN_ID: 'club-group',
+    BOT_STATE: {
+      get: async key => void panelChecks.push(key) ?? null,
+      put: async () => {},
+    },
     CLUB: {
       async fetch(request) {
         assert.equal(new URL(request.url).pathname, '/api/qq/club-service')
@@ -74,6 +80,10 @@ test('the bot handles signed QQ events using only the club service', async t => 
         access_token: 'test-access-token',
         expires_in: 60,
       })
+    if (target.hostname === 'api.bot.qq.com') {
+      panelRequests.push(target.pathname)
+      return Response.json({ err_code: 500 }, { status: 500 })
+    }
     assert.equal(target.hostname, 'api.sgroup.qq.com')
     const data = JSON.parse(init.body)
     replies.push({
@@ -282,6 +292,12 @@ test('the bot handles signed QQ events using only the club service', async t => 
   await dispatch(groupEvent('/星尘', 'wallet-1'))
   assert.deepEqual(calls.at(-1).command, { kind: 'stardust' })
   assert.equal(replies.at(-1).data.content, '今日发言奖励：5 / 100 星尘')
+  assert.deepEqual(
+    panelChecks,
+    ['command-panel-version'],
+    'the first official group message checks the panel once per isolate',
+  )
+  assert.equal(panelRequests.length, 1, 'a failed panel check is not retried in the same isolate')
 })
 
 test('QQ command parsing stays in the bot', () => {

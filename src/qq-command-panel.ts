@@ -139,3 +139,11 @@ export async function syncChangedQqGroupCommandPanel(
   await store.put(SYNCED_PANEL_KEY, version)
   return result
 }
+
+let panelChecked = false
+
+export function syncQqGroupCommandPanelOnce(config: QqBotConfig, store: CommandPanelStore) {
+  if (panelChecked) return null
+  panelChecked = true
+  return syncChangedQqGroupCommandPanel(config, store)
+}

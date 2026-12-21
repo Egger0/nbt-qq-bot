@@ -25,7 +25,7 @@ import {
   sendQqGroupQuery,
 } from './qq-bot-api.ts'
 import { qqHelpPage, sendQqHelpMenu } from './qq-help-menu.ts'
-import type { CommandPanelStore } from './qq-command-panel.ts'
+import { syncQqGroupCommandPanelOnce, type CommandPanelStore } from './qq-command-panel.ts'
 import type { ProMatchScreenshotBrowser } from './screenshot-browser.ts'
 
 export interface BotEnvironment {
@@ -215,6 +215,10 @@ export async function qqWebhook(request: Request, env: BotEnvironment, context: 
         deferQqWebhookEvent(context, welcome(config, env, member))
     } else {
       const message = qqGroupMessage(payload)
+      const panelCheck =
+        message?.groupOpenId === config.allowedGroupOpenId &&
+        syncQqGroupCommandPanelOnce(config, env.BOT_STATE)
+      if (panelCheck) deferQqWebhookEvent(context, panelCheck)
       if (message?.command)
         deferQqWebhookEvent(context, groupCommand(config, env, context, message, message.command))
       else if (message && message.groupOpenId === config.allowedGroupOpenId) {

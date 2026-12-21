@@ -2,18 +2,9 @@ import { WorkerEntrypoint } from 'cloudflare:workers'
 import { KOOK_VOICE_BATCH_SIZE, readKookRosters, type KookVoiceBatchBinding } from './kook-voice.ts'
 import { qqBotConfig } from './qq-bot.ts'
 import { sendQqGroupMessageWithReceipt, type QqGroupMessageReceipt } from './qq-bot-api.ts'
-import { syncChangedQqGroupCommandPanel } from './qq-command-panel.ts'
 import { qqWebhook, type BotEnvironment } from './webhook.ts'
 
 const worker = {
-  async scheduled(_controller: ScheduledController, env: BotEnvironment) {
-    const config = qqBotConfig(env)
-    if (!config?.allowedGroupOpenId) throw new Error('QQ bot or allowed group is not configured')
-    console.info(
-      '[qq-bot] command panel',
-      await syncChangedQqGroupCommandPanel(config, env.BOT_STATE),
-    )
-  },
   fetch(request: Request, env: BotEnvironment, ctx: ExecutionContext) {
     if (new URL(request.url).pathname !== '/api/qq/webhook')
       return new Response(null, { status: 404 })
