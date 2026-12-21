@@ -25,6 +25,7 @@ import {
   sendQqGroupQuery,
 } from './qq-bot-api.ts'
 import { qqHelpPage, sendQqHelpMenu } from './qq-help-menu.ts'
+import type { CommandPanelStore } from './qq-command-panel.ts'
 import type { ProMatchScreenshotBrowser } from './screenshot-browser.ts'
 
 export interface BotEnvironment {
@@ -34,6 +35,7 @@ export interface BotEnvironment {
   KOOK_BOT_TOKEN?: string
   BROWSER?: ProMatchScreenshotBrowser
   CLUB: ClubService
+  BOT_STATE: CommandPanelStore
 }
 
 type BotContext = QqWebhookExecutionContext & {

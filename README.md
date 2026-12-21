@@ -12,7 +12,7 @@ npm run check
 npm run build
 ```
 
-`check` 校验类型并测试签名、群白名单、重复事件、菜单按钮和赛程图发送。`build` 只打包，适合核对 Worker 体积与服务绑定。测试使用本地模拟的 QQ 和官网接口。
+`check` 校验类型并测试签名、群白名单、重复事件、菜单按钮和赛程图发送。机器人每 5 分钟比对一次 KV 里记下的指令面板版本，只有代码里的面板变了才调用 QQ 接口更新，所以改动面板的部署会在几分钟内生效，平时不请求 QQ。`build` 只打包，适合核对 Worker 体积与服务绑定。测试使用本地模拟的 QQ 和官网接口。
 
 ## 部署与切换
 
@@ -27,7 +27,7 @@ npm run build
    npx wrangler secret put KOOK_BOT_TOKEN
    ```
 
-3. 在官网 `wrangler.jsonc` 的 `services` 中加入以下对象，再部署官网。这个绑定同时切换 QQ 回调、赛后发榜、早安消息和后台指令面板同步。
+3. 在官网 `wrangler.jsonc` 的 `services` 中加入以下对象，再部署官网。这个绑定同时切换 QQ 回调、赛后发榜和早安消息。
 
    ```json
    { "binding": "QQ_DELIVERY", "service": "nbt-qq-bot", "entrypoint": "QqDelivery" }
