@@ -11,9 +11,20 @@
   "upload_source_maps": true,
   "workers_dev": false,
   "preview_urls": false,
+  "triggers": {
+    "crons": [
+      "*/5 * * * *"
+    ]
+  },
   "browser": {
     "binding": "BROWSER"
   },
+  "kv_namespaces": [
+    {
+      "binding": "BOT_STATE",
+      "id": "5d77af2fb6a44da397b1befb7c0d1cd9"
+    }
+  ],
   "services": [
     {
       "binding": "CLUB",

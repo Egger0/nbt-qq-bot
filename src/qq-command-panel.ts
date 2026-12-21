@@ -113,3 +113,29 @@ export async function syncQqGroupCommandPanel(config: QqBotConfig) {
     `QQ has not confirmed the new command panel (items: ${items.length}, missing: ${missing.map(item => item.name).join(', ') || 'none'}, targets: ${confirmed.group_openids?.length ?? 0})`,
   )
 }
+
+export interface CommandPanelStore {
+  get(key: string): Promise<string | null>
+  put(key: string, value: string): Promise<void>
+}
+
+const SYNCED_PANEL_KEY = 'command-panel-version'
+
+async function commandPanelVersion() {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(JSON.stringify(COMMAND_PANEL.items)),
+  )
+  return Buffer.from(digest).toString('hex')
+}
+
+export async function syncChangedQqGroupCommandPanel(
+  config: QqBotConfig,
+  store: CommandPanelStore,
+) {
+  const version = await commandPanelVersion()
+  if ((await store.get(SYNCED_PANEL_KEY)) === version) return 'unchanged'
+  const result = await syncQqGroupCommandPanel(config)
+  await store.put(SYNCED_PANEL_KEY, version)
+  return result
+}
