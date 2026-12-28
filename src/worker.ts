@@ -3,6 +3,7 @@ import { KOOK_VOICE_BATCH_SIZE, readKookRosters, type KookVoiceBatchBinding } fr
 import { qqBotConfig } from './qq-bot.ts'
 import {
   sendQqGroupImageWithReceipt,
+  sendQqGroupMarkdownWithImageReceipt,
   sendQqGroupMessageWithReceipt,
   type QqGroupMessageReceipt,
 } from './qq-bot-api.ts'
@@ -53,6 +54,21 @@ export class QqDelivery extends WorkerEntrypoint<BotEnvironment> {
     const config = deliveryConfig(this.env, group)
     const receipt = await sendQqGroupImageWithReceipt(config, group, imageUrl)
     console.info('[qq-bot] group image api accepted', {
+      group,
+      messageId: receipt.messageId,
+      timestamp: receipt.timestamp,
+    })
+    return receipt
+  }
+
+  async sendGroupMessageWithImage(
+    group: string,
+    content: string,
+    imageUrl: string,
+  ): Promise<QqGroupMessageReceipt> {
+    const config = deliveryConfig(this.env, group)
+    const receipt = await sendQqGroupMarkdownWithImageReceipt(config, group, content, imageUrl)
+    console.info('[qq-bot] group markdown image api accepted', {
       group,
       messageId: receipt.messageId,
       timestamp: receipt.timestamp,
