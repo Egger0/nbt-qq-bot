@@ -82,10 +82,16 @@ test('sendQqGroupMessageWithReceipt returns the QQ API acceptance receipt', asyn
   })
 })
 
-test('sendQqGroupImageWithReceipt uploads by URL then sends msg_type 7 and returns receipt', async t => {
+const SAMPLE_JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])
+const SAMPLE_PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00])
+
+test('sendQqGroupImageWithReceipt fetches image, uploads base64 file_data, then sends msg_type 7', async t => {
   const requests = []
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     const target = new URL(url)
+    if (target.hostname === 'i.ytimg.com') {
+      return new Response(SAMPLE_JPEG, { headers: { 'content-type': 'image/jpeg' } })
+    }
     if (target.hostname === 'bots.qq.com') {
       return Response.json({
         access_token: 'receipt-test-token',
@@ -109,7 +115,7 @@ test('sendQqGroupImageWithReceipt uploads by URL then sends msg_type 7 and retur
   const receipt = await sendQqGroupImageWithReceipt(
     { appId: 'app-id', appSecret: 'app-secret' },
     'club-group',
-    'https://cn.nbtesportsclub.online/poster.png',
+    'https://i.ytimg.com/vi/Af6lemNXhas/maxresdefault.jpg',
   )
   assert.deepEqual(requests, [
     {
@@ -117,7 +123,8 @@ test('sendQqGroupImageWithReceipt uploads by URL then sends msg_type 7 and retur
       method: 'POST',
       body: {
         file_type: 1,
-        url: 'https://cn.nbtesportsclub.online/poster.png',
+        file_name: 'poster.jpg',
+        file_data: Buffer.from(SAMPLE_JPEG).toString('base64'),
         srv_send_msg: false,
       },
     },
@@ -136,20 +143,63 @@ test('sendQqGroupImageWithReceipt uploads by URL then sends msg_type 7 and retur
   })
 })
 
-test('sendQqGroupImageWithReceipt throws when upload omits file_info', async t => {
-  const paths = []
+test('sendQqGroupImageWithReceipt rejects fetch errors, non-images, oversized files, and missing file_info', async t => {
+  const qqPaths = []
+  let mode = 'missing-file-info'
   t.mock.method(globalThis, 'fetch', async url => {
     const target = new URL(url)
+    if (target.hostname === 'cn.nbtesportsclub.online') {
+      if (mode === 'http-404') return new Response('not found', { status: 404 })
+      if (mode === 'html') return new Response('<html>oops</html>', { status: 200 })
+      if (mode === 'oversized') {
+        return new Response(new Uint8Array(16), {
+          headers: { 'content-length': String(6 * 1024 * 1024) },
+        })
+      }
+      return new Response(SAMPLE_PNG, { headers: { 'content-type': 'image/png' } })
+    }
     if (target.hostname === 'bots.qq.com') {
       return Response.json({
         access_token: 'receipt-test-token',
         expires_in: 300,
       })
     }
-    paths.push(target.pathname)
+    qqPaths.push(target.pathname)
     return Response.json({ file_uuid: 'missing-info' })
   })
 
+  mode = 'http-404'
+  await assert.rejects(
+    sendQqGroupImageWithReceipt(
+      { appId: 'app-id', appSecret: 'app-secret' },
+      'club-group',
+      'https://cn.nbtesportsclub.online/poster.png',
+    ),
+    /Image fetch failed with 404/,
+  )
+
+  mode = 'html'
+  await assert.rejects(
+    sendQqGroupImageWithReceipt(
+      { appId: 'app-id', appSecret: 'app-secret' },
+      'club-group',
+      'https://cn.nbtesportsclub.online/poster.png',
+    ),
+    /supported image/,
+  )
+
+  mode = 'oversized'
+  await assert.rejects(
+    sendQqGroupImageWithReceipt(
+      { appId: 'app-id', appSecret: 'app-secret' },
+      'club-group',
+      'https://cn.nbtesportsclub.online/poster.png',
+    ),
+    /byte limit/,
+  )
+  assert.deepEqual(qqPaths, [])
+
+  mode = 'missing-file-info'
   await assert.rejects(
     sendQqGroupImageWithReceipt(
       { appId: 'app-id', appSecret: 'app-secret' },
@@ -158,13 +208,16 @@ test('sendQqGroupImageWithReceipt throws when upload omits file_info', async t =
     ),
     /file_info/,
   )
-  assert.deepEqual(paths, ['/v2/groups/club-group/files'])
+  assert.deepEqual(qqPaths, ['/v2/groups/club-group/files'])
 })
 
 test('QqDelivery.sendGroupImage validates allowed group and returns receipt', async t => {
   const requests = []
-  t.mock.method(globalThis, 'fetch', async (url, init) => {
+  t.mock.method(globalThis, 'fetch', async url => {
     const target = new URL(url)
+    if (target.hostname === 'cn.nbtesportsclub.online') {
+      return new Response(SAMPLE_PNG, { headers: { 'content-type': 'image/png' } })
+    }
     if (target.hostname === 'bots.qq.com') {
       return Response.json({
         access_token: 'receipt-test-token',

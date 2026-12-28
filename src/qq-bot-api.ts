@@ -16,14 +16,17 @@ interface QqAccessToken {
 const TOKEN_ENDPOINT = 'https://bots.qq.com/app/getAppAccessToken'
 const API_ORIGIN = 'https://api.sgroup.qq.com'
 const PANEL_API_BASE = 'https://api.bot.qq.com/v2'
+const MAX_GROUP_IMAGE_BYTES = 5 * 1024 * 1024
+const IMAGE_FETCH_TIMEOUT_MS = 15_000
 let cachedAccessToken: QqAccessToken | null = null
 
 export class QqBotApiError extends Error {
   readonly status: number
   readonly code: number | null
 
-  constructor(status: number, code: number | null) {
-    super(`QQ bot API request failed with ${status}${code === null ? '' : ` (${code})`}`)
+  constructor(status: number, code: number | null, detail?: string | null) {
+    const suffix = detail ? `: ${detail}` : ''
+    super(`QQ bot API request failed with ${status}${code === null ? '' : ` (${code})`}${suffix}`)
     this.status = status
     this.code = code
   }
@@ -34,6 +37,14 @@ function qqApiCode(value: unknown) {
   const { err_code, code: responseCode } = value as { err_code?: unknown; code?: unknown }
   const code = err_code ?? responseCode
   return typeof code === 'number' && Number.isSafeInteger(code) ? code : null
+}
+
+function qqApiDetail(value: unknown) {
+  if (!value || typeof value !== 'object') return null
+  const { message } = value as { message?: unknown }
+  if (typeof message !== 'string') return null
+  const trimmed = message.trim()
+  return trimmed ? trimmed.slice(0, 160) : null
 }
 
 async function accessToken(config: QqBotApiConfig, forceRefresh = false) {
@@ -56,7 +67,7 @@ async function accessToken(config: QqBotApiConfig, forceRefresh = false) {
     code?: unknown
   } | null
   if (!response.ok || !payload || typeof payload.access_token !== 'string') {
-    throw new QqBotApiError(response.status, qqApiCode(payload))
+    throw new QqBotApiError(response.status, qqApiCode(payload), qqApiDetail(payload))
   }
   const expiresIn = typeof payload.expires_in === 'number' ? payload.expires_in : 300
   cachedAccessToken = {
@@ -89,7 +100,8 @@ export async function qqBotApiRequest(
   })
   if (response.status === 401 && retry) return qqBotApiRequest(config, path, method, body, false)
   if (!response.ok) {
-    throw new QqBotApiError(response.status, qqApiCode(await response.json().catch(() => null)))
+    const errorPayload = await response.json().catch(() => null)
+    throw new QqBotApiError(response.status, qqApiCode(errorPayload), qqApiDetail(errorPayload))
   }
   return response
 }
@@ -132,15 +144,124 @@ export async function sendQqGroupMessageWithReceipt(
   return readQqMessageReceipt(await sendQqGroupMessage(config, groupOpenId, content, eventId))
 }
 
+function detectImageFileName(bytes: Uint8Array): string | null {
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return 'poster.png'
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'poster.jpg'
+  }
+  if (
+    bytes.length >= 6 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38
+  ) {
+    return 'poster.gif'
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return 'poster.webp'
+  }
+  return null
+}
+
+async function readBoundedBytes(response: Response, maxBytes: number): Promise<Uint8Array> {
+  const lengthHeader = response.headers.get('content-length')
+  if (lengthHeader !== null && /^\d+$/.test(lengthHeader) && Number(lengthHeader) > maxBytes) {
+    throw new Error(`Image exceeds ${maxBytes} byte limit`)
+  }
+  const reader = response.body?.getReader()
+  if (!reader) {
+    const buffer = new Uint8Array(await response.arrayBuffer())
+    if (buffer.byteLength > maxBytes) throw new Error(`Image exceeds ${maxBytes} byte limit`)
+    return buffer
+  }
+  const chunks: Uint8Array[] = []
+  let total = 0
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined)
+      throw new Error(`Image exceeds ${maxBytes} byte limit`)
+    }
+    chunks.push(value)
+  }
+  const merged = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    merged.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return merged
+}
+
+async function downloadQqImage(
+  imageUrl: string,
+): Promise<{ bytes: Uint8Array; fileName: string }> {
+  let parsed: URL
+  try {
+    parsed = new URL(imageUrl)
+  } catch {
+    throw new Error('Invalid image URL')
+  }
+  if (parsed.protocol !== 'https:' || !parsed.hostname) {
+    throw new Error('Invalid image URL')
+  }
+  const response = await fetch(imageUrl, {
+    redirect: 'follow',
+    headers: { accept: 'image/*,*/*;q=0.8' },
+    signal: AbortSignal.timeout(IMAGE_FETCH_TIMEOUT_MS),
+  })
+  if (response.url) {
+    const finalUrl = new URL(response.url)
+    if (finalUrl.protocol !== 'https:') throw new Error('Image redirect used non-HTTPS URL')
+  }
+  if (!response.ok) {
+    throw new Error(`Image fetch failed with ${response.status}`)
+  }
+  const bytes = await readBoundedBytes(response, MAX_GROUP_IMAGE_BYTES)
+  if (!bytes.byteLength) throw new Error('Image response was empty')
+  const fileName = detectImageFileName(bytes)
+  if (!fileName) throw new Error('Image URL did not return a supported image')
+  return { bytes, fileName }
+}
+
 export async function sendQqGroupImageWithReceipt(
   config: QqBotApiConfig,
   groupOpenId: string,
   imageUrl: string,
 ): Promise<QqGroupMessageReceipt> {
+  // Fetch on Cloudflare Workers and upload via base64 file_data so overseas CDNs (e.g. YouTube)
+  // unreachable from QQ's mainland China servers still work reliably.
+  const { bytes, fileName } = await downloadQqImage(imageUrl)
   const group = `/groups/${encodeURIComponent(groupOpenId)}`
   const upload = await qqBotApiRequest(config, `${group}/files`, 'POST', {
     file_type: 1,
-    url: imageUrl,
+    file_name: fileName,
+    file_data: Buffer.from(bytes).toString('base64'),
     srv_send_msg: false,
   })
   const payload = (await upload.json().catch(() => null)) as { file_info?: unknown } | null
