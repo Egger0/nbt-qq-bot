@@ -1,7 +1,11 @@
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import { KOOK_VOICE_BATCH_SIZE, readKookRosters, type KookVoiceBatchBinding } from './kook-voice.ts'
 import { qqBotConfig } from './qq-bot.ts'
-import { sendQqGroupMessageWithReceipt, type QqGroupMessageReceipt } from './qq-bot-api.ts'
+import {
+  sendQqGroupImageWithReceipt,
+  sendQqGroupMessageWithReceipt,
+  type QqGroupMessageReceipt,
+} from './qq-bot-api.ts'
 import { qqWebhook, type BotEnvironment } from './webhook.ts'
 
 const worker = {
@@ -22,17 +26,33 @@ const worker = {
 
 export default worker
 
+function deliveryConfig(env: BotEnvironment, group: string) {
+  const config = qqBotConfig(env)
+  if (!config || group !== config.allowedGroupOpenId)
+    throw new Error('QQ delivery group not configured')
+  return config
+}
+
 export class QqDelivery extends WorkerEntrypoint<BotEnvironment> {
   fetch(request: Request) {
     return worker.fetch(request, this.env, this.ctx)
   }
 
   async sendGroupMessage(group: string, content: string): Promise<QqGroupMessageReceipt> {
-    const config = qqBotConfig(this.env)
-    if (!config || group !== config.allowedGroupOpenId)
-      throw new Error('QQ delivery group not configured')
+    const config = deliveryConfig(this.env, group)
     const receipt = await sendQqGroupMessageWithReceipt(config, group, content)
     console.info('[qq-bot] group message api accepted', {
+      group,
+      messageId: receipt.messageId,
+      timestamp: receipt.timestamp,
+    })
+    return receipt
+  }
+
+  async sendGroupImage(group: string, imageUrl: string): Promise<QqGroupMessageReceipt> {
+    const config = deliveryConfig(this.env, group)
+    const receipt = await sendQqGroupImageWithReceipt(config, group, imageUrl)
+    console.info('[qq-bot] group image api accepted', {
       group,
       messageId: receipt.messageId,
       timestamp: receipt.timestamp,

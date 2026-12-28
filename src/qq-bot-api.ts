@@ -132,6 +132,28 @@ export async function sendQqGroupMessageWithReceipt(
   return readQqMessageReceipt(await sendQqGroupMessage(config, groupOpenId, content, eventId))
 }
 
+export async function sendQqGroupImageWithReceipt(
+  config: QqBotApiConfig,
+  groupOpenId: string,
+  imageUrl: string,
+): Promise<QqGroupMessageReceipt> {
+  const group = `/groups/${encodeURIComponent(groupOpenId)}`
+  const upload = await qqBotApiRequest(config, `${group}/files`, 'POST', {
+    file_type: 1,
+    url: imageUrl,
+    srv_send_msg: false,
+  })
+  const payload = (await upload.json().catch(() => null)) as { file_info?: unknown } | null
+  if (typeof payload?.file_info !== 'string' || !payload.file_info.trim()) {
+    throw new Error('QQ media upload did not return file_info')
+  }
+  const response = await qqBotApiRequest(config, `${group}/messages`, 'POST', {
+    msg_type: 7,
+    media: { file_info: payload.file_info },
+  })
+  return readQqMessageReceipt(response)
+}
+
 function directSendDenied(error: unknown): error is QqBotApiError {
   return error instanceof QqBotApiError && (error.code === 40034105 || error.code === 40034100)
 }
