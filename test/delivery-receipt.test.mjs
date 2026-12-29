@@ -6,6 +6,7 @@ import {
   formatMarkdownPlainText,
   readQqMessageReceipt,
   sendQqGroupImageWithReceipt,
+  sendQqGroupMarkdownWithImageBytesReceipt,
   sendQqGroupMarkdownWithImageReceipt,
   sendQqGroupMessageWithReceipt,
 } from '../src/qq-bot-api.ts'
@@ -469,4 +470,107 @@ test('sendQqGroupMarkdownWithImageReceipt evicts oldest material on 40035007 quo
     messageId: 'ROBOT1.0_md_2',
     timestamp: '2026-12-28T14:05:00+08:00',
   })
+})
+
+test('sendQqGroupMarkdownWithImageBytesReceipt and RPC upload inline bytes without fetching origin URL', async t => {
+  const expectedMd5 = createHash('md5').update(SAMPLE_JPEG_1280X720).digest('hex')
+  const expectedSha1 = createHash('sha1').update(SAMPLE_JPEG_1280X720).digest('hex')
+  const steps = []
+
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const target = new URL(url)
+    if (target.hostname === 'bots.qq.com') {
+      return Response.json({ access_token: 'receipt-test-token', expires_in: 300 })
+    }
+    if (target.hostname === 'cos.ap-guangzhou.myqcloud.com') {
+      steps.push({ step: 'put-cos', contentType: init.headers['content-type'] })
+      return new Response(null, { status: 200, headers: { etag: `"${expectedMd5}"` } })
+    }
+    const body = init.body ? JSON.parse(init.body) : null
+    steps.push({ step: `${init.method} ${target.hostname}${target.pathname}`, body })
+    if (target.pathname === '/v2/media-images/prepare') {
+      return Response.json({
+        upload_id: 'upload_inline_1',
+        presigned_url: 'https://cos.ap-guangzhou.myqcloud.com/robot_upload/inline_1',
+        expires_in: 3600,
+      })
+    }
+    if (target.pathname === '/v2/media-images/complete') {
+      return Response.json({
+        image_id: 'img_inline_1',
+        url: 'qqbot-media://image/v1/token_inline',
+        ttl: 7776000,
+      })
+    }
+    if (target.pathname === '/v2/groups/club-group/messages') {
+      return Response.json({ id: 'ROBOT1.0_inline_1', timestamp: '2026-12-30T00:10:00+08:00' })
+    }
+    if (target.pathname === '/v2/media-images/img_inline_1/delete') {
+      return Response.json({})
+    }
+    throw new Error(`Unexpected request: ${target.href}`)
+  })
+
+  await assert.rejects(
+    sendQqGroupMarkdownWithImageBytesReceipt(
+      { appId: 'app-id', appSecret: 'app-secret' },
+      'club-group',
+      'bad image',
+      new TextEncoder().encode('<html>403</html>'),
+    ),
+    /supported image/,
+  )
+  assert.equal(steps.length, 0)
+
+  const delivery = new QqDelivery(
+    {},
+    {
+      QQ_BOT_APP_ID: 'app-id',
+      QQ_BOT_APP_SECRET: 'app-secret',
+      QQ_BOT_ALLOWED_GROUP_OPEN_ID: 'club-group',
+    },
+  )
+  await assert.rejects(
+    delivery.sendGroupMessageWithImageBytes('other-group', 'hello', SAMPLE_JPEG_1280X720.buffer),
+    /QQ delivery group not configured/,
+  )
+  assert.equal(steps.length, 0)
+
+  const receipt = await delivery.sendGroupMessageWithImageBytes(
+    'club-group',
+    'HLTV Top 20 #14 HeavyGod',
+    SAMPLE_JPEG_1280X720.buffer,
+  )
+  assert.deepEqual(receipt, {
+    messageId: 'ROBOT1.0_inline_1',
+    timestamp: '2026-12-30T00:10:00+08:00',
+  })
+  assert.deepEqual(steps, [
+    {
+      step: 'POST api.bot.qq.com/v2/media-images/prepare',
+      body: {
+        file_name: 'poster.jpg',
+        file_size: SAMPLE_JPEG_1280X720.byteLength,
+        content_type: 'image/jpeg',
+        md5: expectedMd5,
+        sha1: expectedSha1,
+      },
+    },
+    { step: 'put-cos', contentType: 'image/jpeg' },
+    {
+      step: 'POST api.bot.qq.com/v2/media-images/complete',
+      body: { upload_id: 'upload_inline_1', md5: expectedMd5 },
+    },
+    {
+      step: 'POST api.sgroup.qq.com/v2/groups/club-group/messages',
+      body: {
+        msg_type: 2,
+        markdown: {
+          content:
+            'HLTV Top 20 \\#14 HeavyGod\n\n![海报 #1280px #720px](qqbot-media://image/v1/token_inline)',
+        },
+      },
+    },
+    { step: 'DELETE api.bot.qq.com/v2/media-images/img_inline_1/delete', body: null },
+  ])
 })

@@ -334,6 +334,17 @@ async function readBoundedBytes(response: Response, maxBytes: number): Promise<U
   return merged
 }
 
+export function inspectQqImageBytes(
+  bytes: Uint8Array,
+  maxBytes = MAX_MATERIAL_IMAGE_BYTES,
+): DownloadedImage {
+  if (!bytes.byteLength) throw new Error('Image response was empty')
+  if (bytes.byteLength > maxBytes) throw new Error(`Image exceeds ${maxBytes} byte limit`)
+  const metadata = detectImageMetadata(bytes)
+  if (!metadata) throw new Error('Image URL did not return a supported image')
+  return { bytes, ...metadata }
+}
+
 async function downloadQqImage(
   imageUrl: string,
   maxBytes = MAX_GROUP_IMAGE_BYTES,
@@ -360,10 +371,7 @@ async function downloadQqImage(
     throw new Error(`Image fetch failed with ${response.status}`)
   }
   const bytes = await readBoundedBytes(response, maxBytes)
-  if (!bytes.byteLength) throw new Error('Image response was empty')
-  const metadata = detectImageMetadata(bytes)
-  if (!metadata) throw new Error('Image URL did not return a supported image')
-  return { bytes, ...metadata }
+  return inspectQqImageBytes(bytes, maxBytes)
 }
 
 function escapeMarkdownSegment(text: string) {
@@ -538,13 +546,12 @@ async function uploadQqMediaImage(
   return { imageId, url: mediaUrl }
 }
 
-export async function sendQqGroupMarkdownWithImageReceipt(
+async function sendQqGroupMarkdownWithDownloadedImage(
   config: QqBotApiConfig,
   groupOpenId: string,
   content: string,
-  imageUrl: string,
+  image: DownloadedImage,
 ): Promise<QqGroupMessageReceipt> {
-  const image = await downloadQqImage(imageUrl, MAX_MATERIAL_IMAGE_BYTES)
   const uploaded = await uploadQqMediaImage(config, image)
   try {
     const markdown = `${formatMarkdownPlainText(content)}\n\n![海报 #${image.width}px #${image.height}px](${uploaded.url})`
@@ -559,6 +566,27 @@ export async function sendQqGroupMarkdownWithImageReceipt(
       })
     })
   }
+}
+
+export async function sendQqGroupMarkdownWithImageReceipt(
+  config: QqBotApiConfig,
+  groupOpenId: string,
+  content: string,
+  imageUrl: string,
+): Promise<QqGroupMessageReceipt> {
+  const image = await downloadQqImage(imageUrl, MAX_MATERIAL_IMAGE_BYTES)
+  return sendQqGroupMarkdownWithDownloadedImage(config, groupOpenId, content, image)
+}
+
+export async function sendQqGroupMarkdownWithImageBytesReceipt(
+  config: QqBotApiConfig,
+  groupOpenId: string,
+  content: string,
+  imageBytes: ArrayBuffer | Uint8Array,
+): Promise<QqGroupMessageReceipt> {
+  const bytes = imageBytes instanceof Uint8Array ? imageBytes : new Uint8Array(imageBytes)
+  const image = inspectQqImageBytes(bytes, MAX_MATERIAL_IMAGE_BYTES)
+  return sendQqGroupMarkdownWithDownloadedImage(config, groupOpenId, content, image)
 }
 
 export async function sendQqGroupImageWithReceipt(
