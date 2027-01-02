@@ -7,6 +7,8 @@ const COMMAND_PANEL = {
   items: [
     { type: 'command', name: '/签到', desc: '每日签到，稳定 10 星尘' },
     { type: 'command', name: '/随机签到', desc: '每日签到，1–20 或 777 星尘' },
+    { type: 'command', name: '/补签', desc: '消耗补签卡补签近7天漏签' },
+    { type: 'command', name: '/购买补签卡', desc: '花费 288 星尘购买补签卡' },
     { type: 'command', name: '/签到排行', desc: '查看连续签到排名' },
     { type: 'command', name: '/最近赛事', desc: '查看当前赛事安排' },
     { type: 'command', name: '/今日赛事', desc: '查看今日职业赛程图' },
